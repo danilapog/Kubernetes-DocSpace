@@ -131,6 +131,15 @@ jobs:
       - name: Install test dependencies
         run: pip install -r tests/smoke/requirements.txt pyyaml
 
+      # Linux 6.19+ asks for directory delegations, and the nfs-ganesha of the NFS provisioner answers with a wrong
+      # error: reading a directory fails with "Remote I/O error" (nfs-ganesha/nfs-ganesha#1385, fixed in 9.13)
+      - name: Turn off NFS directory delegations
+        run: |
+          uname -r
+          sudo modprobe nfsv4
+          param=/sys/module/nfsv4/parameters/directory_delegations
+          if [ -e "$param" ]; then echo N | sudo tee "$param"; else echo "the kernel has no directory delegations"; fi
+
       - name: Create kind cluster
         uses: helm/kind-action@v1
         with:
