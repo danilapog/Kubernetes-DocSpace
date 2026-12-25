@@ -137,6 +137,7 @@ jobs:
           version: ${{ env.KIND_VERSION }}
           node_image: ${{ env.KIND_NODE_IMAGE }}
           cluster_name: ${{ env.KIND_CLUSTER }}
+          ignore_failed_clean: true   # docker cannot stop the node while NFS mounts hang in it
 
       # README "Install NFS Provisioner" -> storage class "nfs" (chart default)
       - name: Persistent storage (NFS Server Provisioner)
