@@ -1,0 +1,14 @@
+# Access to the router from the runner in the kind jobs: same selector as the "router" Service of the chart.
+apiVersion: v1
+kind: Service
+metadata:
+  name: router-ci
+spec:
+  type: NodePort
+  selector:
+    app: router
+  ports:
+    - name: http
+      port: 8092
+      targetPort: 8092
+      nodePort: 30892

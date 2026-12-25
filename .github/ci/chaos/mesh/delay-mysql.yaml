@@ -1,0 +1,26 @@
+# Slow network to MySQL. Expected: the portal stays functional (the smoke subset runs DURING the fault).
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: delay-mysql
+  namespace: <NAMESPACE>
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces: ["<NAMESPACE>"]
+    expressionSelectors:
+      - key: app
+        operator: In
+        values: [api, api-system, files, files-worker, people-server, studio, login, identity-api, identity-authorization, docservice, converter]
+  direction: to
+  delay:
+    latency: 20ms
+    jitter: 5ms
+    correlation: "25"
+  target:
+    mode: all
+    selector:
+      namespaces: ["<NAMESPACE>"]
+      labelSelectors:
+        app: mysql

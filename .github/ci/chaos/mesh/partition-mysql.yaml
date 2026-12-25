@@ -1,0 +1,22 @@
+# The services lose MySQL. Expected: they reconnect by themselves after the partition is removed.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: partition-mysql
+  namespace: <NAMESPACE>
+spec:
+  action: partition
+  mode: all
+  selector:
+    namespaces: ["<NAMESPACE>"]
+    expressionSelectors:
+      - key: app
+        operator: In
+        values: [api, api-system, files, files-worker, people-server, studio, login, identity-api, identity-authorization, docservice, converter]
+  direction: both
+  target:
+    mode: all
+    selector:
+      namespaces: ["<NAMESPACE>"]
+      labelSelectors:
+        app: mysql

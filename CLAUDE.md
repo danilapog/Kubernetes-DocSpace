@@ -15,7 +15,9 @@ templates/          — manifests: applications/ (one YAML per service: files.ya
 sources/            — auxiliary manifests: elasticsearch-clear-indexes.yaml, scc/ (OpenShift), scripts/
 docs/               — DEPENDENCIES.md (MySQL, RabbitMQ, Valkey), OPENSHIFT.md, GATEWAY.md, MIGRATION.md
 tests/smoke/        — pytest smoke tests and the manifests of the dependencies used by the smoke workflow
-.github/workflows/  — lint.yaml (shared ONLYOFFICE/ga-common helm-lint + deprecated-resources), smoke.yaml (kind install + smoke tests), 4testing_repo.yaml / stable_repo.yaml (chart publishing)
+.github/workflows/  — lint.yaml (shared ONLYOFFICE/ga-common helm-lint + deprecated-resources), smoke.yaml (kind install + smoke tests), 4testing_repo.yaml / stable_repo.yaml (chart publishing), chart-e2e.yaml (e2e on kind and MicroShift, manual trigger)
+.github/ci/         — chart-e2e scripts and manifests: scripts/, manifests/, chaos/; details in .github/ci/README.md
+.gitea/             — starts chart-e2e on the GitHub mirror for release/v* and hotfix/v* PRs into main and reports the result
 CHANGELOG.md
 ```
 
@@ -51,6 +53,13 @@ helm uninstall [RELEASE_NAME]
 - Exposure options: router LoadBalancer service, ingress (`ingress.enabled`), or Gateway API
 - Editions switched via `global.installationType` (COMMUNITY/ENTERPRISE); JWT and connection strings under `connections.*` / `jwt.*`
 - OpenShift support via `sources/scc/` and podSecurityContext toggles
+
+## E2E Tests
+
+- `Chart e2e` jobs: k8s `install` / `upgrade` / `chaos` on kind, OpenShift on MicroShift under `scc-docspace-components`. Each runs `helm test` and `tests/smoke`
+- CI does not build images: `scripts/resolve-images.sh` picks the newest Docker Hub build of `appVersion` from `Chart.yaml` that exists for every `onlyoffice/apps-*` image
+- Operator versions and connection parameters are read from `docs/DEPENDENCIES.md`, the OpenShift parameters from the example command in `docs/OPENSHIFT.md`: keep the headings and the command layout, the scripts parse them
+- The manifests in `tests/smoke/deps` are scaled-down manual copies of the ones in `docs/DEPENDENCIES.md`, update them together
 
 ## Review Focus
 

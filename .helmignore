@@ -6,6 +6,7 @@
 .helmignore
 .git/
 .github/
+.gitea/
 .gitignore
 .bzr/
 .bzrignore
