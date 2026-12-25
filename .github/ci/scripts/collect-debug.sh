@@ -19,6 +19,9 @@ while read -r ns pod; do
     || rm -f "$OUT/logs/${ns}_${pod}.previous.log"
 done
 
+# kind: the NFS server writes its own log to a file, errors of the volumes are only there
+kubectl exec -n nfs nfs-server-nfs-server-provisioner-0 -- tail -n 2000 /export/ganesha.log > "$OUT/logs/nfs_ganesha.log" 2>&1
+
 # Short version straight into the job log
 echo "::group::Pods"; kubectl get pods -A -o wide; echo "::endgroup::"
 echo "::group::Warning events"; kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -50; echo "::endgroup::"
