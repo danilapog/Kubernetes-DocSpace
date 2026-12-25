@@ -6,7 +6,8 @@
 # so the install checks them too.
 #
 # usage: chart-values.sh <kind|openshift> <out-dir>
-# env:   NAMESPACE, IMAGES_TAG, IMAGES_PREFIX, PULL_SECRET (optional), ROUTE_HOST (openshift)
+# env:   NAMESPACE, IMAGES_TAG, IMAGES_PREFIX, PULL_SECRET (optional), LICENSE_FILE (optional),
+#        ROUTE_HOST (openshift)
 set -euo pipefail
 
 PLATFORM="$1" OUT="$2"
@@ -30,6 +31,12 @@ common=(
   # DEPENDENCIES.md: the Valkey host has to name the namespace of the release
   --set "connections.redisHost=valkey-valkey.${NS}.svc.cluster.local"
 )
+# The wizard of the ENTERPRISE edition (chart default) can ask for a license file. Without one the
+# COMMUNITY edition is installed: the chart takes it from connections.installationType.
+if [[ -z "${LICENSE_FILE:-}" ]]; then
+  echo "::warning::Secret DOCSPACE_LICENSE_B64 is not set, testing the COMMUNITY edition instead of ENTERPRISE"
+  common+=(--set "global.installationType=" --set "connections.installationType=COMMUNITY")
+fi
 [[ -n "${PULL_SECRET:-}" ]] && common+=(--set "imagePullSecrets=${PULL_SECRET}")
 
 pr=(--set "images.tag=${IMAGES_TAG:?}")

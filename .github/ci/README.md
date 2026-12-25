@@ -64,5 +64,7 @@ Add a scenario: a function that injects and removes the fault, plus `run <name> 
 
 - GitHub secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`: read access to the private `4testing` images. Without them only
   public images can be tested.
+- GitHub secret `DOCSPACE_LICENSE_B64` (optional): `license.lic` encoded with `base64`. With it the `ENTERPRISE` edition is
+  tested, without it `COMMUNITY`, which needs no license.
 - Gitea secret `E2E_GITHUB_TOKEN`: GitHub fine-grained token for the mirror repo, "Actions: Read and write", "Contents: Read".
 - Gitea variable `E2E_GITHUB_REPO` (optional, default `ONLYOFFICE/Kubernetes-DocSpace`).

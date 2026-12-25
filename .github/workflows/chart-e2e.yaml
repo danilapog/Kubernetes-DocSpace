@@ -172,6 +172,14 @@ jobs:
             --docker-username="${DOCKERHUB_USERNAME}" --docker-password="${DOCKERHUB_TOKEN}"
           echo "PULL_SECRET=dockerhub" >> "$GITHUB_ENV"
 
+      - name: Prepare license
+        env:
+          DOCSPACE_LICENSE_B64: ${{ secrets.DOCSPACE_LICENSE_B64 }}
+        run: |
+          [[ -n "${DOCSPACE_LICENSE_B64}" ]] || exit 0
+          base64 -d <<< "${DOCSPACE_LICENSE_B64}" > "${RUNNER_TEMP}/license.lic"
+          echo "LICENSE_FILE=${RUNNER_TEMP}/license.lic" >> "$GITHUB_ENV"
+
       - name: Chart values
         env:
           IMAGES_PREFIX: ${{ needs.resolve-images.outputs.prefix }}
@@ -272,6 +280,14 @@ jobs:
             --docker-server=https://index.docker.io/v1/ \
             --docker-username="${DOCKERHUB_USERNAME}" --docker-password="${DOCKERHUB_TOKEN}"
           echo "PULL_SECRET=dockerhub" >> "$GITHUB_ENV"
+
+      - name: Prepare license
+        env:
+          DOCSPACE_LICENSE_B64: ${{ secrets.DOCSPACE_LICENSE_B64 }}
+        run: |
+          [[ -n "${DOCSPACE_LICENSE_B64}" ]] || exit 0
+          base64 -d <<< "${DOCSPACE_LICENSE_B64}" > "${RUNNER_TEMP}/license.lic"
+          echo "LICENSE_FILE=${RUNNER_TEMP}/license.lic" >> "$GITHUB_ENV"
 
       - name: Chart values
         env:
