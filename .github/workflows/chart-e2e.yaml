@@ -111,6 +111,13 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
 
+      # The runner has MySQL installed, and its AppArmor profile is attached to /usr/sbin/mysqld in the
+      # cluster as well: mysqld cannot read its own /etc/my.cnf there and never becomes Ready
+      - name: Unload the AppArmor profile of mysqld
+        run: |
+          profile=/etc/apparmor.d/usr.sbin.mysqld
+          if sudo grep -q '/usr/sbin/mysqld' /sys/kernel/security/apparmor/profiles; then sudo apparmor_parser -R "$profile"; fi
+
       - uses: azure/setup-helm@v4
         with:
           version: ${{ env.HELM_VERSION }}
@@ -213,6 +220,13 @@ jobs:
 
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+
+      # The runner has MySQL installed, and its AppArmor profile is attached to /usr/sbin/mysqld in the
+      # cluster as well: mysqld cannot read its own /etc/my.cnf there and never becomes Ready
+      - name: Unload the AppArmor profile of mysqld
+        run: |
+          profile=/etc/apparmor.d/usr.sbin.mysqld
+          if sudo grep -q '/usr/sbin/mysqld' /sys/kernel/security/apparmor/profiles; then sudo apparmor_parser -R "$profile"; fi
 
       - uses: azure/setup-helm@v4
         with:
