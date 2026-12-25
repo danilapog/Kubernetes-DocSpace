@@ -6,8 +6,8 @@
 #      RELEASE       release name (default docspace)
 #      NAMESPACE     (default docspace)
 #      BASE_CHART    optional path: install this chart first with its own images, create a portal in it,
-#                    then upgrade to the PR chart. The smoke tests then log in with the owner created before
-#                    the upgrade, so they fail if the upgrade loses the portal.
+#                    then upgrade to the PR chart. The owner and a file created before the upgrade have to be
+#                    there after it (upgrade_marker.py).
 #      ROUTE_HOST    openshift: the tests go through the Route
 #      IMAGES_TAG    images under test, the portal must report their version
 set -euo pipefail
@@ -39,6 +39,7 @@ if [[ -n "${BASE_CHART:-}" ]]; then
   echo "::endgroup::"
   echo "::group::Create a portal before the upgrade"
   pytest tests/smoke/core/test_authentication.py tests/smoke/core/test_rooms.py
+  python3 "$CI_DIR/scripts/upgrade_marker.py" create /tmp/upgrade-marker.json
   echo "::endgroup::"
 fi
 
@@ -55,6 +56,11 @@ echo "::endgroup::"
 # test_docspace.py exits 0 when only MySQL, Redis or RabbitMQ has failed, so its report is checked as well
 if grep -E 'Check[A-Za-z]+ = Failed' /tmp/helm-test.log; then
   echo "::error::helm test reports a failed dependency"; exit 1
+fi
+
+if [[ -n "${BASE_CHART:-}" ]]; then
+  # Before the smoke tests: they would create a new portal if the upgrade has lost the old one
+  python3 "$CI_DIR/scripts/upgrade_marker.py" check /tmp/upgrade-marker.json
 fi
 
 echo "::group::Smoke tests (${BASE_URL})"

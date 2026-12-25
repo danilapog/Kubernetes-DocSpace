@@ -11,7 +11,7 @@ link to the run.
 | Job | Cluster | What is checked |
 |---|---|---|
 | `k8s (install)` | kind | clean install, `helm test`, smoke |
-| `k8s (upgrade)` | kind | install from the base branch with its own images, create a portal → upgrade to the PR chart, `helm test`, smoke with the owner created before the upgrade |
+| `k8s (upgrade)` | kind | install from the base branch with its own images, create a portal → upgrade to the PR chart, the owner and a file created before the upgrade are still there, `helm test`, smoke |
 | `k8s (chaos)` | kind | clean install, `helm test`, smoke, then resilience scenarios (see below) |
 | `OpenShift (scc-docspace-components)` | MicroShift (OKD) | install as in `docs/OPENSHIFT.md`, Route, `helm test`, smoke, SCC check |
 
