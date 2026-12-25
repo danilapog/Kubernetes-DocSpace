@@ -46,18 +46,19 @@ ci-images-tag: 4.1.0.12938
 ## Chaos scenarios
 
 `chaos/chaos.sh`, runs after `deploy-test.sh` in the `k8s (chaos)` job. Each scenario injects a fault, removes it and requires
-the portal to recover **by itself** within `RECOVERY_TIMEOUT`, then runs a quick smoke subset (login, file round-trip,
-conversion, Socket.IO). The job summary has a table with the outage and the recovery times.
+the portal to recover **by itself** within `RECOVERY_TIMEOUT`, then repeats a quick smoke subset (login, file round-trip,
+conversion, Socket.IO) until it passes, within the same limit. The job summary has a table with the outage and the
+recovery times; `works` is the time the portal answers but does not work yet.
 
 | group | scenarios | tool |
 |---|---|---|
 | services | `router-kill`, `files-kill`, `api-kill`, `studio-kill`, `docservice-kill`, `converter-kill` | kubectl |
 | dependencies | `mysql-kill`, `rabbitmq-kill`, `valkey-kill`, `nfs-server-kill` | kubectl |
 | network | `net-partition-mysql`, `net-partition-rabbitmq`, `net-delay-mysql` (smoke during the fault) | Chaos Mesh (`chaos/mesh/*.yaml`) |
-| node | `node-restart` (`docker restart` of the kind node) | docker |
+| everything | `all-kill`: all pods of the namespace, dependencies included | kubectl |
 
 Env: `CHAOS_ONLY` / `CHAOS_SKIP` (regex), `CHAOS_MESH=1`, `FAULT_DURATION`, `RECOVERY_TIMEOUT`,
-thresholds (report only when unset): `MAX_DOWNTIME`, `MAX_APPS_LAG`, `MAX_SMOKE`.
+thresholds (report only when unset): `MAX_DOWNTIME`, `MAX_APPS_LAG`, `MAX_WORKS`.
 Add a scenario: a function that injects and removes the fault, plus `run <name> <function> [args]`.
 
 ## Setup

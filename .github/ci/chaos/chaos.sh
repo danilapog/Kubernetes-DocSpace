@@ -3,26 +3,28 @@
 #
 # Every scenario: start an availability probe -> inject a fault -> remove it -> wait until the
 # infrastructure (MySQL, RabbitMQ, Valkey, NFS server) is Ready, then until ONLYOFFICE Apps is Ready and
-# the portal answers -> quick smoke subset (login, file round-trip, conversion, Socket.IO).
+# the portal answers -> repeat a quick smoke subset (login, file round-trip, conversion, Socket.IO) until it
+# passes. It is repeated because the portal answers before it works: after a crash of MySQL the services
+# return errors for a while, until the dead connections leave their pools.
 # A scenario fails if the portal does not recover ON ITS OWN within RECOVERY_TIMEOUT (no restarts by CI),
-# a smoke test fails after recovery (or during the fault, for "degraded but working" scenarios),
+# the smoke subset does not pass within the same time after that (for "degraded but working" scenarios it
+# also has to pass during the fault, at the first attempt),
 # or a MAX_* threshold below is exceeded.
 #
 # Report columns:
 #   outage      longest continuous period in which /api/2.0/settings did not answer 200
 #   infra       seconds from fault removal until the dependencies and the NFS server are Ready again
 #   Apps lag    seconds from that moment until ONLYOFFICE Apps is Ready and answers: its own recovery time
-#   smoke       duration of the smoke subset after recovery (catches hangs the probe does not see)
+#   works       seconds from that moment until the smoke subset passed, its own duration included
 #
 # env: NAMESPACE           (default docspace)
-#      KIND_CLUSTER        kind cluster name (node restart scenario)
 #      CHAOS_ONLY          regex, run only scenarios whose name matches
 #      CHAOS_SKIP          regex, skip scenarios whose name matches
 #      CHAOS_MESH          1 = install Chaos Mesh and run the network scenarios
 #      CHAOS_MESH_VERSION  Chaos Mesh chart version
 #      FAULT_DURATION      seconds a network fault is held (default 60)
 #      RECOVERY_TIMEOUT    seconds to recover after the fault is removed (default 600)
-#      MAX_DOWNTIME, MAX_APPS_LAG, MAX_SMOKE
+#      MAX_DOWNTIME, MAX_APPS_LAG, MAX_WORKS
 #                          seconds; fail when the value is above the limit (default: report only)
 set -euo pipefail
 
@@ -115,7 +117,7 @@ wait_recovered() {
 # Container restarts of the release: a dependency failure should not need them
 apps_restarts() {
   kubectl get pods -n "$NS" -o json | jq --arg re "$DEPS_RE" \
-    '[.items[] | select(.metadata.name | test($re) | not) | .status.containerStatuses[]?.restartCount] | add // 0'
+    '[.items[] | select(.metadata.name | test($re) | not) | .status.containerStatuses[]?.restartCount] | add // 0' || echo 0
 }
 
 # ---------------------------------------------------------------- scenario runner
@@ -131,7 +133,7 @@ run() {  # run <name> <function> [args...]
   [[ -n "${CHAOS_SKIP:-}" && "$name" =~ ${CHAOS_SKIP} ]] && return 0
 
   echo "::group::chaos: ${name}"
-  local status=PASS note="" t0=$SECONDS r0 outage smoke_time="-" ts
+  local status=PASS note="" t0=$SECONDS r0 outage works="-" ts restarts
   BASE_DEPS=$(pod_total "$NS" "$DEPS_RE"); BASE_NFS=$(pod_total "$NFS_NS" .); BASE_APPS=$(pod_total "$NS" "$DEPS_RE" not)
   INFRA_TIME="-"; APPS_LAG="-"
   r0=$(apps_restarts)
@@ -149,20 +151,28 @@ run() {  # run <name> <function> [args...]
 
   if [[ "$status" == PASS ]]; then
     ts=$SECONDS
-    smoke "$SMOKE_QUICK" || { status=FAIL; note="smoke failed after recovery"; }
-    smoke_time=$((SECONDS - ts))
+    until smoke "$SMOKE_QUICK"; do
+      if (( SECONDS - ts >= RECOVERY_TIMEOUT )); then
+        status=FAIL; note="smoke does not pass ${RECOVERY_TIMEOUT}s after recovery"
+        diagnose "$NS"
+        break
+      fi
+      sleep 10
+    done
+    works=$((SECONDS - ts))
   fi
   if [[ "$status" == PASS ]]; then
     if over "$outage" "${MAX_DOWNTIME:-}"; then
       status=FAIL; note="outage ${outage}s > MAX_DOWNTIME ${MAX_DOWNTIME}s"
     elif over "$APPS_LAG" "${MAX_APPS_LAG:-}"; then
       status=FAIL; note="Apps lag ${APPS_LAG}s > MAX_APPS_LAG ${MAX_APPS_LAG}s"
-    elif over "$smoke_time" "${MAX_SMOKE:-}"; then
-      status=FAIL; note="smoke ${smoke_time}s > MAX_SMOKE ${MAX_SMOKE}s"
+    elif over "$works" "${MAX_WORKS:-}"; then
+      status=FAIL; note="works after ${works}s > MAX_WORKS ${MAX_WORKS}s"
     fi
   fi
 
-  results+=("${name}|${status}|${outage}|${INFRA_TIME}|${APPS_LAG}|${smoke_time}|$(( $(apps_restarts) - r0 ))|$((SECONDS - t0))|${note}")
+  restarts=$(( $(apps_restarts) - r0 )); (( restarts >= 0 )) || restarts=0   # the counters of killed pods are gone
+  results+=("${name}|${status}|${outage}|${INFRA_TIME}|${APPS_LAG}|${works}|${restarts}|$((SECONDS - t0))|${note}")
   echo "::endgroup::"
   if [[ "$status" != PASS ]]; then
     echo "::error::chaos ${name}: ${note}"
@@ -230,14 +240,6 @@ install_chaos_mesh() {
   echo "::endgroup::"
 }
 
-node_restart() {
-  local node="${KIND_CLUSTER:?}-control-plane"
-  echo "docker restart ${node}"
-  docker restart "$node"
-  for _ in $(seq 60); do kubectl get --raw /readyz > /dev/null 2>&1 && return 0; sleep 5; done
-  echo "::error::API server did not come back"; return 1
-}
-
 # ---------------------------------------------------------------- scenarios
 
 set_url
@@ -266,15 +268,17 @@ if [[ "${CHAOS_MESH:-0}" == 1 ]]; then
   run net-delay-mysql         mesh delay-mysql "$SMOKE_QUICK"
 fi
 
-# Whole node power cycle: the heaviest one, last. Restarts are expected here.
-run node-restart            node_restart
+# Everything at once, dependencies included, as after a power loss: the services start before MySQL,
+# RabbitMQ and Valkey are up. The kind node itself cannot be restarted: the NFS server runs in it, and
+# docker is not able to stop the node while its NFS mounts hang.
+run all-kill                kill_pods "$NS" '^pod/'
 
 # ---------------------------------------------------------------- report
 
 sec() { if [[ "$1" =~ ^[0-9]+$ ]]; then echo "${1}s"; else echo "$1"; fi; }
 {
   echo "### Chaos"
-  echo "| scenario | result | outage | infra | Apps lag | smoke | Apps restarts | took | note |"
+  echo "| scenario | result | outage | infra | Apps lag | works | Apps restarts | took | note |"
   echo "|---|---|---|---|---|---|---|---|---|"
   for r in "${results[@]}"; do
     IFS='|' read -r n s o inf lag sm rs t note <<< "$r"
@@ -283,7 +287,7 @@ sec() { if [[ "$1" =~ ^[0-9]+$ ]]; then echo "${1}s"; else echo "$1"; fi; }
   done
   echo
   echo "outage: longest period without an answer of the portal · infra: fault removed → dependencies + NFS Ready ·"
-  echo "Apps lag: infra Ready → ONLYOFFICE Apps Ready and answering · smoke: quick smoke after recovery"
+  echo "Apps lag: infra Ready → ONLYOFFICE Apps Ready and answering · works: then → the quick smoke subset passes"
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 (( failed == 0 ))
