@@ -51,7 +51,7 @@ spec:
       annotations: {{- include "docspace.annotations" ( dict "keyName" $dictValue "context" $ ) | nindent 8 }}
       {{- end }}
     spec:
-      serviceAccountName: {{ include "docspace.serviceAccountName" . }}
+      serviceAccountName: {{ include "docspace.identity.serviceAccountName" . }}
       {{- if or .Values.podSecurityContext.enabled .Values.identity.api.podSecurityContext.enabled }}
       {{- $psc := dict }}
       {{- if .Values.identity.api.podSecurityContext.enabled }}
@@ -131,6 +131,8 @@ spec:
         ports:
         - containerPort: {{ .Values.identity.api.containerPorts.api }}
           name: api
+        - containerPort: {{ .Values.identity.api.containerPorts.grpc }}
+          name: grpc
         {{- if .Values.identity.api.startupProbe.enabled }}
         startupProbe: {{- omit .Values.identity.api.startupProbe "enabled" | toYaml | nindent 10 }}
         {{- end }}
@@ -142,7 +144,9 @@ spec:
         {{- end }}
         resources: {{- toYaml .Values.identity.api.resources | nindent 10 }}
         env:
-        - name: SERVICE_PORT
+        - name: GRPC_CLIENT_AUTHORIZATION_ADDRESS
+          value: {{ .Values.identity.env.grpcClientAddress.authorization | quote }}
+        - name: SERVER_PORT
           value: {{ .Values.identity.api.containerPorts.api | quote }}
         - name: MYSQL_USER
           value: {{ default .Values.connections.mysqlUser .Values.identity.api.mysqlUser }}
@@ -156,7 +160,7 @@ spec:
             secretKeyRef:
               name: {{ template "docspace.redis.secretName" . }}
               key: {{ .Values.connections.redisSecretKeyName }}
-        - name: APP_CORE_MACHINEKEY
+        - name: SPRING_APPLICATION_SIGNATURE_SECRET
           valueFrom:
             secretKeyRef:
               name: {{ template "docspace.coreMachineKey.secretName" . }}
@@ -179,16 +183,6 @@ spec:
             secretKeyRef:
               name: {{ template "docspace.broker.secretName" . }}
               key: {{ .Values.connections.brokerSecretKeyName }}
-        - name: DOCUMENT_SERVER_JWT_SECRET
-          valueFrom:
-            secretKeyRef:
-              name: {{ template "docspace.jwt.secretName" . }}
-              key: JWT_SECRET
-        - name: DOCUMENT_SERVER_JWT_HEADER
-          valueFrom:
-            secretKeyRef:
-              name: {{ template "docspace.jwt.secretName" . }}
-              key: JWT_HEADER
         {{- with .Values.identity.api.extraEnvVars }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -202,27 +196,14 @@ spec:
         {{- with .Values.identity.api.extraEnvFrom }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-        {{- if or .Values.extraConf.secretName .Values.identity.api.extraVolumeMounts }}
+        {{- if .Values.identity.api.extraVolumeMounts }}
         volumeMounts:
-        {{- if .Values.extraConf.secretName }}
-        {{- $context := . }}
-        {{- range .Values.extraConf.fileName }}
-        - name: custom-file
-          mountPath: /app/{{ $context.Values.product.name }}/config/{{ . }}
-          subPath: {{ . }}
-        {{- end }}
-        {{- end }}
         {{- with .Values.identity.api.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- end }}
-      {{- if or .Values.extraConf.secretName .Values.identity.api.extraVolumes }}
+      {{- if .Values.identity.api.extraVolumes}}
       volumes:
-      {{- if .Values.extraConf.secretName }}
-      - name: custom-file
-        secret:
-          secretName: {{ .Values.extraConf.secretName }}
-      {{- end }}
       {{- with .Values.identity.api.extraVolumes }}
       {{- toYaml . | nindent 6 }}
       {{- end }}

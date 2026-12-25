@@ -1,10 +1,11 @@
+{{- if and .Values.identity.enabled .Values.identity.serviceAccount.create }}
 apiVersion: v1
 kind: Service
 metadata:
-  name: studio-headless
+  name: identity-cache
   namespace: {{ include "docspace.namespace" . | quote }}
   labels:
-    app: studio
+    app: identity-cache
     {{- if .Values.commonLabels }}
     {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
     {{- end }}
@@ -13,13 +14,13 @@ metadata:
   {{- end }}
 spec:
   ports:
-  - port: {{ .Values.studio.containerPorts.app }}
-    name: app
-    targetPort: {{ .Values.studio.containerPorts.app }}
+  - port: 5701
+    name: identity-cache
+    targetPort: 5701
   selector:
-    app: studio
+    identity: cache
     {{- if .Values.commonLabels }}
     {{- include "docspace.labels.commonLabels" . | trim | nindent 4 }}
     {{- end }}
   type: ClusterIP
-  clusterIP: None
+{{- end }}

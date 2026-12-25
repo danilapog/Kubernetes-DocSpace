@@ -1,8 +1,8 @@
-{{- if and .Values.openshift.route.enabled (include "docspace.route.tls.secretName" .) .Values.openshift.route.tls.rbac.create }}
+{{- if and .Values.identity.enabled .Values.identity.serviceAccount.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "docspace.route.name" . }}-route-rolebinding
+  name: identity-rolebinding
   namespace: {{ include "docspace.namespace" . | quote }}
   {{- if .Values.commonLabels }}
   labels:
@@ -13,10 +13,10 @@ metadata:
   {{- end }}
 subjects:
 - kind: ServiceAccount
-  name: router
-  namespace: openshift-ingress
+  name: identity-sa
+  namespace: {{ include "docspace.namespace" . | quote }}
 roleRef:
   kind: Role
-  name: {{ include "docspace.route.name" . }}-route-role
+  name: identity-role
   apiGroup: rbac.authorization.k8s.io
 {{- end }}

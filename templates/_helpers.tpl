@@ -66,6 +66,19 @@ Get the ONLYOFFICE Apps Service Account name
 {{- end -}}
 
 {{/*
+Get the ONLYOFFICE Apps Identity Service Account name
+*/}}
+{{- define "docspace.identity.serviceAccountName" -}}
+{{- if .Values.identity.serviceAccount.create -}}
+    {{- printf "identity-sa" -}}
+{{- else if .Values.identity.serviceAccount.name -}}
+    {{ .Values.identity.serviceAccount.name }}
+{{- else -}}
+    {{ include "docspace.serviceAccountName" . }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Get the ONLYOFFICE Apps Security Context
 */}}
 {{- define "docspace.securityContext" -}}
@@ -324,16 +337,6 @@ Get the name of the OpenShift Route for ONLYOFFICE Apps
     {{- printf "%s" (tpl .Values.openshift.route.name $) -}}
 {{- else -}}
     {{- printf "docspace" -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-Get the name of the Secret with the certificate for the OpenShift Route
-Empty if the Route uses the default certificate of the OpenShift ingress controller
-*/}}
-{{- define "docspace.route.tls.secretName" -}}
-{{- if and .Values.openshift.route.tls.enabled .Values.openshift.route.tls.existingSecret -}}
-    {{- printf "%s" (tpl .Values.openshift.route.tls.existingSecret $) -}}
 {{- end -}}
 {{- end -}}
 
