@@ -3,6 +3,25 @@
 # Explains why workloads in a namespace are not ready. Note: when the SCC (OpenShift) or
 # admission rejects pods, no pod exists at all and the reason is only in ReplicaSet/Job events.
 
+# The services do not log why they are unhealthy, only the body of the probe reply names the failed check
+health_replies() {
+  local ns="$1" port=18001 proxy pod target path
+  kubectl proxy --port="$port" > /dev/null &
+  proxy=$!
+  sleep 2
+  while read -r pod target path; do
+    echo "${pod} ${path}: $(curl -s -m 15 -w ' (HTTP %{http_code})' \
+      "http://127.0.0.1:${port}/api/v1/namespaces/${ns}/pods/${pod}:${target}/proxy${path}" | cut -c1-3000)"
+  done < <(kubectl get pods -n "$ns" -o json | jq -r '
+    .items[] | .metadata.name as $pod
+    | ([.status.containerStatuses[]? | select(.ready | not) | .name]) as $notready
+    | .spec.containers[] | select(.name as $n | $notready | index($n))
+    | . as $c | (.startupProbe // .readinessProbe // .livenessProbe).httpGet // empty
+    | .port as $p
+    | "\($pod) \(if ($p | type) == "string" then ([$c.ports[]? | select(.name == $p) | .containerPort][0]) else $p end) \(.path)"')
+  kill "$proxy" 2> /dev/null
+}
+
 diagnose() {
   local ns="$1"
   echo "::endgroup::"   # keep diagnostics expanded in the job log
@@ -20,6 +39,7 @@ diagnose() {
     .items[] | "\(.metadata.name)  scc=\(.metadata.annotations["openshift.io/scc"] // "-")
     pod: \(.spec.securityContext | tojson)
     " + ([.spec.initContainers[]?, .spec.containers[]] | map("\(.name): \(.securityContext // {} | tojson)") | join("\n    "))' || true
+  echo "--- health replies of the containers that are not ready"; health_replies "$ns" || true
   for pod in $(kubectl get pods -n "$ns" -o name 2>/dev/null); do
     echo "--- describe ${pod}"; kubectl describe -n "$ns" "$pod" | sed -n '/^Containers:/,$p' | tail -60 || true
     echo "--- logs ${pod}";     kubectl logs -n "$ns" "$pod" --all-containers --tail=30 || true
