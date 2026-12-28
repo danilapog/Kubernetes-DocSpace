@@ -37,6 +37,9 @@ data:
   REDIS_PORT: {{ .Values.connections.redisPort | quote }}
   REDIS_USER_NAME: {{ .Values.connections.redisUser }}
   REDIS_DB: {{ .Values.connections.redisDB | quote }}
+  {{- /* Temporary: StackExchange.Redis 3 (4.1.0) rejects CLUSTER INFO of the health check without the admin mode,
+  so with a Valkey/Redis cluster /health returns 503. Remove when DocSpace-server has its own check. */}}
+  Redis__AllowAdmin: "true"
   {{- if .Values.connections.redisSSL }}
   REDIS_SSL: {{ .Values.connections.redisSSL | quote }}
   {{- end }}
